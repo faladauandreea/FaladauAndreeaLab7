@@ -6,44 +6,63 @@ namespace FaladauAndreeaLab7;
 
 public partial class ListEntryPage : ContentPage
 {
-    readonly ShoppingListDatabase database;
+    private readonly IShopListService shopListService;
 
-    public ListEntryPage(ShoppingListDatabase database)
+    public ListEntryPage(IShopListService shopListService)
     {
         InitializeComponent();
-        this.database = database;
+        this.shopListService = shopListService;
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        await LoadShopListsAsync(searchBar.Text);
+    }
 
-        if (string.IsNullOrWhiteSpace(searchBar.Text))
+    private async Task LoadShopListsAsync(string? text)
+    {
+        try
         {
-            collectionView.ItemsSource =
-                await database.GetShopListsAsync();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                collectionView.ItemsSource =
+                    await shopListService.GetShopListsAsync();
+            }
+            else
+            {
+                collectionView.ItemsSource =
+                    await shopListService.SearchShopListsAsync(text);
+            }
         }
-        else
+        catch (HttpRequestException)
         {
-            collectionView.ItemsSource =
-                await database.SearchShopListsAsync(searchBar.Text);
+            await DisplayAlertAsync(
+                "Eroare",
+                "Nu se poate realiza conexiunea la server.",
+                "OK");
         }
+        catch (TaskCanceledException)
+        {
+            await DisplayAlertAsync(
+                "Eroare",
+                "Serverul nu a răspuns la timp.",
+                "OK");
+        }
+        finally
+        {
+            refreshView.IsRefreshing = false;
+        }
+    }
+
+    async void OnRefreshing(object? sender, EventArgs e)
+    {
+        await LoadShopListsAsync(searchBar.Text);
     }
 
     async void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
     {
-        string text = e.NewTextValue ?? string.Empty;
-
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            collectionView.ItemsSource =
-                await database.GetShopListsAsync();
-        }
-        else
-        {
-            collectionView.ItemsSource =
-                await database.SearchShopListsAsync(text);
-        }
+        await LoadShopListsAsync(e.NewTextValue);
     }
 
     async void OnShopListAddedClicked(object? sender, EventArgs e)

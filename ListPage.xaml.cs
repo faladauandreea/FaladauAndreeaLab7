@@ -1,5 +1,5 @@
 ﻿
-using SQLite;
+using System.Net;
 using FaladauAndreeaLab7.Data;
 using FaladauAndreeaLab7.Models;
 
@@ -7,12 +7,12 @@ namespace FaladauAndreeaLab7;
 
 public partial class ListPage : ContentPage, IQueryAttributable
 {
-    readonly ShoppingListDatabase database;
+    private readonly IShopListService shopListService;
 
-    public ListPage(ShoppingListDatabase database)
+    public ListPage(IShopListService shopListService)
     {
         InitializeComponent();
-        this.database = database;
+        this.shopListService = shopListService;
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -56,14 +56,31 @@ public partial class ListPage : ContentPage, IQueryAttributable
 
         try
         {
-            await database.SaveShopListAsync(slist);
+            await shopListService.SaveShopListAsync(slist);
             await Shell.Current.GoToAsync("..");
         }
-        catch (SQLiteException)
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Conflict)
+            {
+                await DisplayAlertAsync(
+                    "Eroare",
+                    "Există deja o listă cu această descriere.",
+                    "OK");
+            }
+            else
+            {
+                await DisplayAlertAsync(
+                    "Eroare de conexiune",
+                    "Lista nu a putut fi salvată. Verificați conexiunea la server.",
+                    "OK");
+            }
+        }
+        catch (TaskCanceledException)
         {
             await DisplayAlertAsync(
                 "Eroare",
-                "Există deja o listă cu această descriere.",
+                "Serverul nu a răspuns la timp.",
                 "OK");
         }
     }
@@ -83,7 +100,28 @@ public partial class ListPage : ContentPage, IQueryAttributable
             if (!confirm)
                 return;
 
-            await database.DeleteShopListAsync(slist);
+            try
+            {
+                await shopListService.DeleteShopListAsync(slist);
+            }
+            catch (HttpRequestException)
+            {
+                await DisplayAlertAsync(
+                    "Eroare de conexiune",
+                    "Lista nu a putut fi ștearsă. Verificați conexiunea la server.",
+                    "OK");
+
+                return;
+            }
+            catch (TaskCanceledException)
+            {
+                await DisplayAlertAsync(
+                    "Eroare",
+                    "Serverul nu a răspuns la timp.",
+                    "OK");
+
+                return;
+            }
         }
 
         await Shell.Current.GoToAsync("..");
